@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>تحدي الأساطير | Real-Sync Room</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@700;900&display=swap" rel="stylesheet">
+    <style>
+        :root { --main: #c0392b; --accent: #f1c40f; --dark: #0a0a0a; --win: #27ae60; }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Cairo', sans-serif; }
+        body { background: var(--dark); color: white; height: 100vh; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+        .container { width: 95%; max-width: 800px; background: #151515; padding: 35px; border-radius: 20px; border: 5px solid var(--main); text-align: center; box-shadow: 0 0 50px rgba(192, 57, 43, 0.4); }
+        .screen { display: none; flex-direction: column; gap: 20px; }
+        .active { display: flex; }
+        
+        .players-bar { display: flex; justify-content: center; gap: 20px; background: #222; padding: 10px; border-radius: 10px; margin-bottom: 15px; border: 1px solid #444; flex-wrap: wrap; }
+        .player { font-size: 0.9rem; padding: 5px 10px; border-radius: 5px; background: #111; color: #666; }
+        .player.online { color: var(--accent); border: 1px solid var(--accent); }
+        .player.done { background: var(--win); color: white; }
+
+        h1 { font-size: 3rem; color: var(--main); }
+        input { padding: 18px; border-radius: 12px; border: 2px solid #333; background: #000; color: #fff; font-size: 1.2rem; text-align: center; width: 100%; }
+        .btn { padding: 18px; border-radius: 15px; border: none; cursor: pointer; font-weight: 900; font-size: 1.4rem; transition: 0.3s; background: var(--main); color: white; }
+        
+        #timer-bar { width: 100%; height: 12px; background: #222; border-radius: 6px; overflow: hidden; margin: 10px 0; }
+        #timer-fill { width: 100%; height: 100%; background: var(--accent); transition: linear; }
+
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .opt { background: #222; padding: 25px; border-radius: 15px; cursor: pointer; border: 2px solid #444; font-size: 1.1rem; font-weight: bold; }
+        .opt.selected { border-color: var(--accent); background: #333; }
+        .correct { background: var(--win) !important; }
+        .wrong { background: var(--main) !important; }
+
+        .wait-msg { color: var(--accent); font-size: 1rem; margin-top: 10px; animation: blink 1s infinite; }
+        @keyframes blink { 50% { opacity: 0.5; } }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div id="home" class="screen active">
+            <h1>تحدي الأساطير 💀</h1>
+            <input type="text" id="p-name" placeholder="ادخل لقبك القتالي">
+            <button class="btn" onclick="initRoom('create')">إنشاء روم جديدة</button>
+            <div style="margin: 10px 0;">أو</div>
+            <input type="text" id="join-code-input" placeholder="ادخل كود الروم">
+            <button class="btn" style="background:#2980b9; margin-top:5px;" onclick="initRoom('join')">انضمام للروم</button>
+        </div>
+
+        <div id="lobby" class="screen">
+            <h2>كود الروم: <span id="display-room-code" style="color:var(--accent)">----</span></h2>
+            <div class="players-bar" id="lobby-players-list">
+                </div>
+            <p id="lobby-msg">انتظار دخول لاعبين آخرين...</p>
+            <button id="ready-btn" class="btn" style="background:var(--win); display:none;" onclick="markMeReady()">أنا جاهز (Ready)</button>
+        </div>
+
+        <div id="game" class="screen">
+            <div class="players-bar" id="game-players-list"></div>
+            <div style="display:flex; justify-content:space-between; font-weight: 900;">
+                <span>سؤال: <span id="q-num">1</span>/10</span>
+                <span style="color:var(--accent)">سكور: <span id="score">0</span></span>
+            </div>
+            <div id="timer-bar"><div id="timer-fill"></div></div>
+            <h2 id="q-text"></h2>
+            <div class="options-grid" id="options"></div>
+            <div id="wait-msg" class="wait-msg" style="display:none;">تم التسجيل.. انتظر البقية</div>
+        </div>
+
+        <div id="result" class="screen">
+            <h1>انتهى التحدي!</h1>
+            <div style="background:#000; padding:20px; border-radius:15px; border:1px solid var(--main);">
+                <h2 id="final-p-name"></h2>
+                <h3 style="font-size: 2.5rem;">سكورك: <span id="final-score" style="color:var(--accent)">0</span></h3>
+            </div>
+            <div style="margin:20px;">الجاهزون لجولة جديدة: <span id="ready-count-res" style="color:var(--win)">0</span></div>
+            <button id="res-ready-btn" class="btn" onclick="markMeReady()">Ready لجولة جديدة 🔄</button>
+        </div>
+    </div>
+
+<script>
+    const questions = [
+        {q: "من هو الفيلسوف الذي قال 'الإنسان ذئب لأخيه الإنسان'؟", o: ["توماس هوبز", "جان جاك روسو", "نيتشه", "سقراط"], c: 0},
+        {q: "ما هي الدولة التي تسمى أرض 'الألف بحيرة'؟", o: ["كندا", "السويد", "فنلندا", "النرويج"], c: 2},
+        {q: "في أي عام تم اكتشاف بنية الحمض النووي (DNA)؟", o: ["1945", "1953", "1960", "1938"], c: 1},
+        {q: "ما هو القائد القرطاجي الذي عبر جبال الألب بالأفيال؟", o: ["شيشرون", "هانيبال", "يوليوس قيصر", "أغسطس"], c: 1},
+        {q: "ما هو العنصر الكيميائي الذي يشكل المكون الرئيسي للشمس؟", o: ["الأكسجين", "الهيليوم", "الهيدروجين", "النيتروجين"], c: 2},
+        {q: "ما هو أطول نهر في أوروبا؟", o: ["الدانوب", "الفولغا", "الراين", "السين"], c: 1},
+        {q: "كم استغرقت 'حرب المئة عام' بين فرنسا وإنجلترا؟", o: ["100 عام", "116 عام", "90 عام", "120 عام"], c: 1},
+        {q: "من هو الرسام الذي رسم لوحة 'ليلة النجوم'؟", o: ["بيكاسو", "فان جوخ", "دا فينشي", "سلفادور دالي"], c: 1},
+        {q: "ما هي المادة التي تمنح الدم لونه الأحمر؟", o: ["البلازما", "الهيموجلوبين", "الصفائح", "الزنك"], c: 1},
+        {q: "أي كوكب يمتلك أطول يوم في المجموعة الشمسية؟", o: ["الزهرة", "المشتري", "زحل", "المريخ"], c: 0}
+    ];
+
+    let roomCode = "", playerName = "", myId = "", score = 0, qIdx = 0, myChoice = -1;
+    let syncInterval;
+
+    function initRoom(type) {
+        playerName = document.getElementById('p-name').value;
+        if(!playerName) return alert("اكتب اسمك أولاً!");
+        
+        myId = 'id_' + Math.random().toString(36).substr(2, 9);
+        roomCode = (type === 'create') ? Math.floor(1000 + Math.random() * 9000).toString() : document.getElementById('join-code-input').value;
+        
+        if(!roomCode) return alert("ادخل كود الروم!");
+
+        document.getElementById('display-room-code').innerText = roomCode;
+        showScreen('lobby');
+        startSync();
+    }
+
+    function startSync() {
+        // تحديث حالة اللاعب في السيرفر المحلي (LocalStorage)
+        syncInterval = setInterval(() => {
+            let roomData = JSON.parse(localStorage.getItem('room_' + roomCode)) || { players: {}, status: 'waiting', qIdx: 0 };
+            
+            // إضافة/تحديث بياناتي
+            roomData.players[myId] = { name: playerName, ready: roomData.players[myId]?.ready || false, lastSeen: Date.now(), done: myChoice !== -1 };
+            
+            // حذف اللاعبين اللي فصلوا (أكثر من 5 ثواني خمول)
+            for (let id in roomData.players) {
+                if (Date.now() - roomData.players[id].lastSeen > 5000) delete roomData.players[id];
+            }
+
+            // تحديث الواجهة
+            updateLobbyUI(roomData);
+            
+            // فحص هل الكل ضغط Ready وهل احنا في اللوبي؟
+            let pArray = Object.values(roomData.players);
+            if (pArray.length >= 2 && pArray.every(p => p.ready) && roomData.status === 'waiting') {
+                roomData.status = 'playing';
+                roomData.qIdx = 0;
+                localStorage.setItem('room_' + roomCode, JSON.stringify(roomData));
+                startGame();
+            }
+
+            // لو اللعبة بدأت عند حد تاني، تبدأ عندي
+            if (roomData.status === 'playing' && document.getElementById('lobby').classList.contains('active')) {
+                startGame();
+            }
+
+            localStorage.setItem('room_' + roomCode, JSON.stringify(roomData));
+        }, 1000);
+    }
+
+    function updateLobbyUI(data) {
+        const list = document.getElementById('lobby-players-list');
+        list.innerHTML = "";
+        let pArray = Object.values(data.players);
+        
+        pArray.forEach(p => {
+            list.innerHTML += `<div class="player online ${p.ready ? 'done' : ''}">${p.name} ${p.ready ? '(جاهز)' : ''}</div>`;
+        });
+
+        if (pArray.length >= 2) {
+            document.getElementById('ready-btn').style.display = "inline-block";
+            document.getElementById('lobby-msg').innerText = "الكل جاهز؟ اضغط Ready!";
+        }
+        
+        // تحديث عداد النتائج لو في شاشة النتيجة
+        if(document.getElementById('result').classList.contains('active')) {
+            document.getElementById('ready-count-res').innerText = pArray.filter(p => p.ready).length + " / " + pArray.length;
+        }
+    }
+
+    function markMeReady() {
+        let roomData = JSON.parse(localStorage.getItem('room_' + roomCode));
+        roomData.players[myId].ready = true;
+        localStorage.setItem('room_' + roomCode, JSON.stringify(roomData));
+        document.getElementById('ready-btn').style.display = "none";
+        document.getElementById('res-ready-btn').style.display = "none";
+    }
+
+    function startGame() {
+        qIdx = 0; score = 0;
+        showScreen('game');
+        loadQuestion();
+    }
+
+    function loadQuestion() {
+        if(qIdx >= 10) return endGame();
+        myChoice = -1;
+        document.getElementById('wait-msg').style.display = "none";
+        
+        const q = questions[qIdx]; // في الروم الحقيقي الأسئلة لازم تكون موحدة، هنا استخدمنا نفس الترتيب
+        document.getElementById('q-num').innerText = qIdx + 1;
+        document.getElementById('q-text').innerText = q.q;
+        document.getElementById('score').innerText = score;
+
+        const opts = document.getElementById('options');
+        opts.innerHTML = "";
+        q.o.forEach((opt, i) => {
+            const d = document.createElement('div');
+            d.className = 'opt';
+            d.innerText = opt;
+            d.onclick = () => {
+                if(myChoice === -1) {
+                    myChoice = i;
+                    d.classList.add('selected');
+                    document.getElementById('wait-msg').style.display = "block";
+                }
+            };
+            opts.appendChild(d);
+        });
+
+        const fill = document.getElementById('timer-fill');
+        fill.style.transition = 'none'; fill.style.width = '100%';
+        setTimeout(() => { fill.style.transition = 'width 15s linear'; fill.style.width = '0%'; }, 50);
+
+        setTimeout(processRoundEnd, 15000);
+    }
+
+    function processRoundEnd() {
+        const q = questions[qIdx];
+        const opts = document.querySelectorAll('.opt');
+        opts.forEach((o, i) => {
+            o.style.pointerEvents = 'none';
+            if(i === q.c) o.classList.add('correct');
+            if(i === myChoice && i !== q.c) o.classList.add('wrong');
+        });
+
+        if(myChoice === q.c) score += 150;
+        setTimeout(() => { qIdx++; loadQuestion(); }, 2000);
+    }
+
+    function endGame() {
+        showScreen('result');
+        document.getElementById('final-p-name').innerText = playerName;
+        document.getElementById('final-score').innerText = score;
+        document.getElementById('res-ready-btn').style.display = "inline-block";
+        
+        // إعادة تعيين الحالة لـ Ready الجديد
+        let roomData = JSON.parse(localStorage.getItem('room_' + roomCode));
+        roomData.status = 'waiting'; 
+        roomData.players[myId].ready = false;
+        localStorage.setItem('room_' + roomCode, JSON.stringify(roomData));
+    }
+
+    function showScreen(id) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+    }
+</script>
+</body>
+</html>
